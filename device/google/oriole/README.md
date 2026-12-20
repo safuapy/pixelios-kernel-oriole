@@ -1,6 +1,8 @@
 # Pixel 6 (oriole)
 
-SoC: `soc/google/gs101`. Status: scaffold (no unlock/flash performed; bootloader locked).
+SoC: `soc/google/gs101`. Status: scaffold + pre-build research complete (no unlock/flash performed; bootloader locked).
+
+Full pre-build research dossier (hardware comparison, blockers, tooling audit, and checklist): [docs/RESEARCH.md](docs/RESEARCH.md).
 
 Captures from this device go in `hardware/` (strip personal identifiers such as serial numbers, IMEI, and carrier/location data before committing).
 
