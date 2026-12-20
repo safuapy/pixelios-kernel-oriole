@@ -526,6 +526,8 @@ def _el2_macros(v):
     """EL2_* macros for shim/el2.c / el2.S (--el2-trap); unused (so the image is unchanged) without the define."""
     if "cpu_id_aa64mmfr0" not in v or "dram_banks" not in v:
         return []
+    if "xnu_ram" not in v or all(int(n) == 0 for _b, n in v["dram_banks"]):
+        return ["/* EL2_* omitted: dram_banks/xnu_ram not measured yet (scaffold board; --el2-trap will fail to compile) */"]
     d = _el2_s2_values(v)
     out = []
     for k in ("T0SZ", "IPA_BITS", "GRANULE_SHIFT", "BLK_SHIFT", "TBL_ENTRIES", "T2_L2_IDX", "T2_L3_IDX"):
