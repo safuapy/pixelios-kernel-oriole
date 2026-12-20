@@ -4,6 +4,8 @@ SoC: `soc/google/gs101`. Status: scaffold + pre-build research complete (no unlo
 
 Full pre-build research dossier (hardware comparison, blockers, tooling audit, and checklist): [docs/RESEARCH.md](docs/RESEARCH.md).
 
+Full on-paper fix blueprint for every broken/missing area (reusing `pixelios-kernel`, `rguisantos/s21xnu`, and `jesvi-eulah/Jesvi-iOS`): [docs/FIX_BLUEPRINT.md](docs/FIX_BLUEPRINT.md).
+
 Captures from this device go in `hardware/` (strip personal identifiers such as serial numbers, IMEI, and carrier/location data before committing).
 
 ## Observed read-only over `adb` (2026-12-20)
