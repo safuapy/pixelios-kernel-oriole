@@ -1,0 +1,26 @@
+{
+  "name": "Pixel 6",
+  "codename": "oriole",
+  "soc": "google/gs101",
+  "status": "scaffold: framebuffer from mainline DTS; DRAM/USB/userdata/touch/keys unmeasured",
+  "dram_banks": [
+    [
+      "0x0",
+      "0x0"
+    ]
+  ],
+  "fb_base": "0xfac00000",
+  "fb_size": "0x9e3400",
+  "fb_width": 1080,
+  "fb_height": 2400,
+  "fb_stride": 4320,
+  "notes": {
+    "how": "Fill dram_banks, xnu_ram, usb_dma_range, userdata_mib, key_pins and touch_* from a read-only probe run on unlocked oriole and/or verified gs101-oriole DTS sources (docs/PORTING.md). Bootloader is currently locked; nothing has been run on hardware.",
+    "device_observed": "Read-only adb on Pixel 6 (oriole, SKU GB7N6, rev MP1.0, Android 17 CP3A.261005.002.A1, bootloader slider-17.0-15681480, locked): 8GiB Samsung LPDDR5 (MemTotal 7787844 kB), 128GB Kioxia UFS at 14700000.ufs (/data dm-61 ~110G), display 1080x2400 420 dpi panel-samsung-s6e3fc3 (60/90 Hz), input fts on spi11.0, gpio_keys, bcmbtlinux running.",
+    "fb_base": "Read from source: torvalds/linux arch/arm64/boot/dts/exynos/google/gs101-oriole.dts (&cont_splash_mem reg = <0x0 0xfac00000 (1080 * 2400 * 4)>, &framebuffer0 width=1080 height=2400 stride=4320 format=a8r8g8b8). NOT YET confirmed on bootloader slider-17.0-15681480.",
+    "dram_banks": "TODO: 8 GiB LPDDR5 observed via /proc/meminfo (vs. 6 GiB on bluejay). Must read live /memory banks and reserved-memory carve-outs from FDT via probe shim before setting xnu_ram.",
+    "usb_dma_range": "TODO: bluejay measured abl@f8800000 (16 MiB) on bluejay-16.3-13642543. Must re-measure abl@ reserved-memory and GEVNTADR on slider-17.0-15681480.",
+    "userdata_mib": "TODO: 128 GB Kioxia UFS observed; must read exact GPT entry userdata size before flashing anything.",
+    "touch": "TODO: fts touchscreen and spi11.0 observed over adb (non-root); chip ID, pinout, and max-coords need verification from gs101-oriole / gs101-pixel-common DTS or probe shim."
+  }
+}

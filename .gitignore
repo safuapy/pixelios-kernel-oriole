@@ -20,6 +20,11 @@ site/
 .claude/
 tools/public-push-guard.urls
 
+# iOSOnAnd tracker local files (never committed)
+.env.*
+cli.mjs
+TRACKER_QUEUE.md
+
 # T-dd93: private offload host values (tools/offload-host.conf.example is the committed template)
 tools/offload-host.conf
 tools/public-push-guard.identities
