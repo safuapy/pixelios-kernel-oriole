@@ -63,6 +63,7 @@ def run(argv):
     ap = argparse.ArgumentParser(prog="abl-dmesg", description="read the ABL log ring with fastboot oem dmesg (TP-044)")
     ap.add_argument("--out", default=os.path.join(ROOT, "logs", "abl-dmesg"))
     ap.add_argument("--label", default="run")
+    ap.add_argument("--board", default=os.environ.get("BOARD", "bluejay"))
     ap.add_argument("--dry-run", action="store_true")
     try:
         a = ap.parse_args(argv)
@@ -92,8 +93,8 @@ def run(argv):
     if r is None:
         return result(2, "ERROR getvar product timed out after %gs, no command sent" % TIMEOUT)
     m = re.search(r"^product:\s*(\S+)", r[2] + r[1], re.M)
-    if not m or m.group(1) != "bluejay":
-        return result(2, "ERROR not bluejay/fastboot (product=%s), no command sent" % (m.group(1) if m else "unknown"))
+    if not m or m.group(1) != a.board:
+        return result(2, "ERROR not %s/fastboot (product=%s), no command sent" % (a.board, m.group(1) if m else "unknown"))
     if a.dry_run:
         print("dry-run: would send: fastboot -s <serial> %s" % " ".join(OEM_DMESG))
         return result(0, "PASS dry-run checks ok, oem dmesg not sent")

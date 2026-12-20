@@ -430,11 +430,12 @@ def run_bounded(cmd, timeout_s=8, logger=None):
 
 def verify_bluejay_target(transport, logger=None):
     """Safety wrapper verification:
-    Confirms target device reports 'bluejay'.
-    - For adb: checks ro.product.device == bluejay.
-    - For fastboot: checks fastboot getvar product == bluejay ONLY when USB ID is 18d1:d001 or 18d1:4ee0.
-    Returns True if confirmed bluejay, False otherwise.
+    Confirms target device reports BOARD (default 'bluejay').
+    - For adb: checks ro.product.device == BOARD.
+    - For fastboot: checks fastboot getvar product == BOARD ONLY when USB ID is 18d1:d001 or 18d1:4ee0.
+    Returns True if confirmed, False otherwise.
     """
+    board = os.environ.get("BOARD", "bluejay")
     if transport == "adb":
         rc, out, _ = safe_device_cmd(
             ["adb", "shell", "getprop", "ro.product.device"],
@@ -442,10 +443,10 @@ def verify_bluejay_target(transport, logger=None):
             logger=logger,
             skip_bluejay_check=True,
         )
-        if rc == 0 and "bluejay" in out.strip():
+        if rc == 0 and out.strip() == board:
             return True
         if logger:
-            logger.log(f"verify_bluejay_target(adb): device reported '{out.strip()}', not bluejay")
+            logger.log(f"verify_bluejay_target(adb): device reported '{out.strip()}', not {board}")
         return False
 
     elif transport == "fastboot":
@@ -467,10 +468,10 @@ def verify_bluejay_target(transport, logger=None):
             skip_bluejay_check=True,
         )
         combined = f"{out}\n{err}"
-        if "product: bluejay" in combined or "product:\tbluejay" in combined:
+        if f"product: {board}" in combined or f"product:\t{board}" in combined:
             return True
         if logger:
-            logger.log(f"verify_bluejay_target(fastboot): getvar output did not match bluejay: {combined.strip()}")
+            logger.log(f"verify_bluejay_target(fastboot): getvar output did not match {board}: {combined.strip()}")
         return False
 
     return False
@@ -533,15 +534,16 @@ def observe_state(logger=None):
     # Parse RESULT: PASS|FAIL|ERROR state=<state> product=<prod>
     m = re.search(r"^RESULT:\s+([A-Z]+)\s+state=(\w+)\s+product=(\w+)", ps_out, re.M)
     probe_error = bool(m) and m.group(1) == "ERROR"
+    board = os.environ.get("BOARD", "bluejay")
     if m:
         _, ps_state, ps_prod = m.groups()
         if logger:
             logger.log(f"observe_state: phone-state returned rc={rc_ps} state={ps_state} product={ps_prod}")
 
-        if ps_state in ("fastboot", "recovery", "android", "booting") and ps_prod == "bluejay":
+        if ps_state in ("fastboot", "recovery", "android", "booting") and ps_prod == board:
             return ps_state
 
-        if ps_prod not in ("bluejay", "unknown"):
+        if ps_prod not in (board, "unknown"):
             return "other-device"
 
     # Distinguish hung vs other-device vs absent
@@ -656,7 +658,7 @@ def cmd_goto(args, logger):
                 steps_done += 1
                 rc, _, err = safe_device_cmd(cmd, timeout_s=step_bound, logger=logger)
                 if "REFUSED" in err:
-                    return make_report(logger, "FAIL", "other-device", target, steps_done, ["Device is not bluejay"])
+                    return make_report(logger, "FAIL", "other-device", target, steps_done, [f"Device is not {os.environ.get('BOARD', 'bluejay')}"])
                 state = observe_state(logger=logger)
                 if state == target:
                     return make_report(logger, "PASS", state, target, steps_done)

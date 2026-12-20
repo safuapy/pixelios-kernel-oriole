@@ -8,6 +8,7 @@
 # T-7dff:help: -h/--help prints this header and exits 0 before anything runs
 case "${1:-}" in -h|--help) printf 'usage: %s\n' "${0##*/}"; sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; esac
 TMO=${PS_TMO:-8}; [ "$TMO" -le 8 ] || TMO=8
+BOARD_EXPECT=${BOARD:-bluejay}
 t() { timeout -k 1 "$TMO" "$@"; }
 
 probe() { # sets state, prod, note; returns 0 ok, 2 probe error (timeout)
@@ -29,8 +30,8 @@ probe() { # sets state, prod, note; returns 0 ok, 2 probe error (timeout)
 		# 2026-11-09 (gputest-cache1 park): right after a reset the phone lists in recovery before adbd answers getprop; an EMPTY product is
 		# not another device, it is not verified yet: probe error (the caller retries), as the fastboot path below does for an empty getvar
 		[ -n "$dev" ] || { state=unknown; note="adb $st: getprop gave no product yet (adbd starting?)"; return 2; }
-		[ "$dev" = bluejay ] || { other=1; continue; }
-		prod=bluejay
+		[ "$dev" = "$BOARD_EXPECT" ] || { other=1; continue; }
+		prod=$BOARD_EXPECT
 		case "$st" in device) if [ "$boot" = 1 ]; then state=android; else state=booting; fi ;; *) state=recovery ;; esac
 		note="adb $st"; return 0
 	done < <(echo "$out" | sed 1d)
@@ -40,7 +41,7 @@ probe() { # sets state, prod, note; returns 0 ok, 2 probe error (timeout)
 		if [ -n "$out" ]; then
 			p=$(t fastboot getvar product 2>&1 | sed -n 's/^product: *//p' | head -1)
 			[ -n "$p" ] || { note="fastboot getvar product gave nothing/timed out"; return 2; }
-			if [ "$p" = bluejay ]; then state=fastboot prod=bluejay note="fastboot"; else state=other; note="OTHER-DEVICE (not touched)"; fi
+			if [ "$p" = "$BOARD_EXPECT" ]; then state=fastboot prod=$BOARD_EXPECT note="fastboot"; else state=other; note="OTHER-DEVICE (not touched)"; fi
 			return 0
 		fi
 	fi
@@ -63,14 +64,14 @@ main() {
 	while :; do
 		probe; rc=$?
 		if [ $rc = 0 ]; then
-			if [ -n "$want" ]; then [ "$state" = "$want" ] && break; else [ "$prod" = bluejay ] && break; fi
+			if [ -n "$want" ]; then [ "$state" = "$want" ] && break; else [ "$prod" = "$BOARD_EXPECT" ] && break; fi
 		fi
 		[ "$(date +%s)" -lt "$end" ] || break
 		sleep 2
 	done
 	echo "$note"
 	if [ $rc != 0 ]; then echo "RESULT: ERROR state=$state product=$prod"; exit 2; fi
-	if [ -n "$want" ]; then [ "$state" = "$want" ] && ok=1 || ok=0; else [ "$prod" = bluejay ] && ok=1 || ok=0; fi
+	if [ -n "$want" ]; then [ "$state" = "$want" ] && ok=1 || ok=0; else [ "$prod" = "$BOARD_EXPECT" ] && ok=1 || ok=0; fi
 	if [ $ok = 1 ]; then echo "RESULT: PASS state=$state product=$prod"; exit 0; fi
 	echo "RESULT: FAIL state=$state product=$prod"; exit 1
 }

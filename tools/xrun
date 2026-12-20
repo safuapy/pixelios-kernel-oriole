@@ -353,8 +353,8 @@ if [ "$check" = 1 ]; then
 	uw=${XRUN_USB_WAIT:-300}; [[ $uw =~ ^[0-9]+$ ]] || uw=300
 	for _ in $(seq 1 "$uw"); do grep -qsx -e 18d1 -e 1209 "$usbsys"/*/idVendor && break; sim_sleep 1; done
 	grep -qsx -e 18d1 -e 1209 "$usbsys"/*/idVendor || die "no Google USB device (18d1) appeared within ${uw} s (and no iOS gadget 1209): needs Power+VolDown hold"
-	"$tofb" 200 >>"$LOG" 2>&1 || {
-		if grep -q REFUSED "$LOG"; then die "device is not bluejay (to-fastboot refused): $(tailog)"; fi
+	BOARD="$board" "$tofb" 200 >>"$LOG" 2>&1 || {
+		if grep -q REFUSED "$LOG"; then die "device is not $board (to-fastboot refused): $(tailog)"; fi
 		die "needs Power+VolDown hold (phone not reachable by fastboot/adb)"; }
 fi
 # r1 F1/F2: both checks again while holding the lock, for EVERY run (--no-flash-check too): a queued run must not boot XNU on a userdata or a port that changed while it waited

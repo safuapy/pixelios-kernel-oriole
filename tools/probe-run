@@ -63,7 +63,7 @@ phone_back() { # waits up to $BACK s for fastboot or recovery (recovery -> to-fa
 }
 
 main() {
-	local lockwait=0 args=() timeout="" kind=probe label=probe from="" touch="" cap="" rc extra
+	local lockwait=0 board=${BOARD:-bluejay} args=() timeout="" kind=probe label=probe from="" touch="" cap="" rc extra
 	expects=(); rejects=(); dry=""
 	while [ $# -gt 0 ]; do case "$1" in
 		--touch-probe|--touch-probe=*) touch=1; args+=(--pstore-fast "$1"); shift ;;
@@ -71,6 +71,7 @@ main() {
 		--expect) [ $# -ge 2 ] || usage; expects+=("$2"); shift 2 ;;
 		--reject) [ $# -ge 2 ] || usage; rejects+=("$2"); shift 2 ;;
 		--kind) kind=${2:-}; shift 2 ;;
+		--board) board=${2:-}; shift 2 ;;
 		--timeout) timeout=${2:-}; shift 2 ;; --label) label=${2:-}; shift 2 ;;
 		--dry-run) dry=1; shift ;; --from-dir) from=${2:-}; shift 2 ;; --lock-wait) lockwait=${2:-0}; [[ $lockwait =~ ^[0-9]+$ ]] || { echo "RESULT: ERROR --lock-wait needs whole seconds"; exit 2; }; shift 2 ;;
 		*) usage ;; esac; done
@@ -122,12 +123,12 @@ main() {
 	# under `phone-lock run` the phone is already ours: wait only 60 s for a gate that holds shim/out, otherwise up to an hour (the phone is not held)
 	local fw=3600; tools/phone-lock check >/dev/null 2>&1 && fw=60
 	( flock -x -w $fw 9 || { echo "shim/out busy: a gate or build in this worktree holds shim/out/.build.lock" >&2; exit 98; }
-	  (cd shim && USB_WINDOW=${USB_WINDOW:-30} $BUILD --board bluejay --avb --usb-gadget "${args[@]}" 9>&-) &&
+	  (cd shim && USB_WINDOW=${USB_WINDOW:-30} $BUILD --board "$board" --avb --usb-gadget "${args[@]}" 9>&-) &&
 	  { [ ! -f shim/out/shim-boot-avb.img ] || { cp shim/out/shim-boot-avb.img "$dir/shim-boot-avb.img" && cp shim/out/shim-boot-avb.img.meta.json "$dir/shim-boot-avb.img.meta.json" 2>/dev/null; true; }; } ) 9>shim/out/.build.lock >"$dir/build.log" 2>&1 ||
 		report ERROR "build failed (see $dir/build.log: $(tail -1 "$dir/build.log" | cut -c1-100))"
 	# 2. take the phone, then let the state machine converge it to fastboot (R38: no own readiness check, no fallback, no wait loop; same call as xrun's recovery)
 	plock_take probe-run "$lockwait" || report ERROR "phone lock busy: $PLOCK_MSG"
-	local grc=0; timeout "${PR_GOTO_TIMEOUT:-150}" $PH goto fastboot --timeout 120 >"$dir/goto.log" 2>&1 || grc=$?
+	local grc=0; timeout "${PR_GOTO_TIMEOUT:-150}" env BOARD="$board" $PH goto fastboot --timeout 120 >"$dir/goto.log" 2>&1 || grc=$?
 	# review r1 F3: goto prints its user prompt (NEED USER: hold Power+VolDown / check cable) and extra lines (Timeout exceeded) BEFORE its RESULT line: keep the last 3 lines
 	if [ $grc = 124 ]; then report ERROR "phone goto fastboot killed after ${PR_GOTO_TIMEOUT:-150} s: $(tail -3 "$dir/goto.log" | tr '\n' ' ' | cut -c1-240) (see $dir/goto.log)"
 	elif [ $grc != 0 ]; then report ERROR "phone goto fastboot failed: $(tail -3 "$dir/goto.log" | tr '\n' ' ' | cut -c1-240) (see $dir/goto.log)"; fi
