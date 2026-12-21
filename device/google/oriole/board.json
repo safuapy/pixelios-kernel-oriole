@@ -2,11 +2,15 @@
   "name": "Pixel 6",
   "codename": "oriole",
   "soc": "google/gs101",
-  "status": "scaffold: framebuffer, keys, and touch from cited DTS sources; DRAM/USB/userdata unmeasured",
+  "status": "probe-verified (unlocked, Phase 0 read-only probe complete on slider-17.0-15681480)",
   "dram_banks": [
     [
-      "0x0",
-      "0x0"
+      "0x80000000",
+      "0x80000000"
+    ],
+    [
+      "0x880000000",
+      "0x180000000"
     ]
   ],
   "fb_base": "0xfac00000",
@@ -15,33 +19,86 @@
   "fb_height": 2400,
   "fb_stride": 4320,
   "key_pins": [
-    [0, "0x174D0000", "0xE0", 1],
-    [1, "0x174E0000", "0x40", 1],
-    [2, "0x174E0000", "0x20", 3]
+    [
+      0,
+      "0x174D0000",
+      "0xE0",
+      1
+    ],
+    [
+      1,
+      "0x174E0000",
+      "0x40",
+      1
+    ],
+    [
+      2,
+      "0x174E0000",
+      "0x20",
+      3
+    ]
   ],
   "key_active_low": 1,
-  "touch_chip_id": ["0x36", "0x48"],
+  "touch_chip_id": [
+    "0x36",
+    "0x48"
+  ],
   "touch_usi": 11,
   "touch_max_hz": 10000000,
-  "touch_max_coords": [1079, 2399],
+  "touch_max_coords": [
+    1079,
+    2399
+  ],
   "touch_spi_pin_func": 2,
-  "touch_pin_clk": ["gpp23", 0],
-  "touch_pin_mosi": ["gpp23", 1],
-  "touch_pin_miso": ["gpp23", 2],
-  "touch_pin_cs": ["gpp23", 3],
-  "touch_pin_irq": ["gpa9", 0],
-  "touch_pin_reset": ["gpp26", 0],
-  "touch_pin_mux": ["gpp26", 1],
+  "touch_pin_clk": [
+    "gpp23",
+    0
+  ],
+  "touch_pin_mosi": [
+    "gpp23",
+    1
+  ],
+  "touch_pin_miso": [
+    "gpp23",
+    2
+  ],
+  "touch_pin_cs": [
+    "gpp23",
+    3
+  ],
+  "touch_pin_irq": [
+    "gpa9",
+    0
+  ],
+  "touch_pin_reset": [
+    "gpp26",
+    0
+  ],
+  "touch_pin_mux": [
+    "gpp26",
+    1
+  ],
   "notes": {
-    "how": "Fill dram_banks, xnu_ram, usb_dma_range, and userdata_mib from a read-only probe run on unlocked oriole (docs/PORTING.md). Bootloader is currently locked; nothing has been run on hardware.",
+    "how": "Measured on unlocked oriole (bootloader slider-17.0-15681480) via read-only fastboot boot shim-boot-avb.img (hardware/probe-log-2026-12-22-run1.txt).",
     "device_observed": "Read-only adb on Pixel 6 (oriole, SKU GB7N6, rev MP1.0, Android 17 CP3A.261005.002.A1, bootloader slider-17.0-15681480, locked): 8GiB Samsung LPDDR5 (MemTotal 7787844 kB), 128GB Kioxia UFS at 14700000.ufs (/data dm-61 ~110G), display 1080x2400 420 dpi panel-samsung-s6e3fc3 (60/90 Hz), input fts on spi11.0, gpio_keys, bcmbtlinux running.",
     "fb_base": "Read from source: torvalds/linux arch/arm64/boot/dts/exynos/google/gs101-oriole.dts (&cont_splash_mem reg = <0x0 0xfac00000 (1080 * 2400 * 4)>, &framebuffer0 width=1080 height=2400 stride=4320 format=a8r8g8b8). NOT YET confirmed on bootloader slider-17.0-15681480.",
     "key_pins": "Read from source (identical to bluejay): power=gpa10-1 (0x174D0000, pctl_offset 0xE0), vol+=gpa8-1 (0x174E0000, 0x40), vol-=gpa7-3 (0x174E0000, 0x20), all GPIO_ACTIVE_LOW (flags 0xf). Sources: mainline Linux gs101-pixel-common.dtsi (gpio-keys node) and Google android-gs-raviole-6.1-android16 kernel/devices/google/gs101/dts/gs101-common.dtsi:46-68. Not yet tested on hardware.",
     "key_active_low": "Read from source: GPIO_ACTIVE_LOW / 0xf for all three keys (gs101-pixel-common.dtsi and gs101-common.dtsi:53,59,65).",
     "touch": "Read from source (identical pinout/chip ID/coords to bluejay): STMicro FTM5 (compatible st,fts, st,dchip_id <0x36 0x48>, st,max-coords <1079 2399>, st,udfps-coords <540 1769>, st,firmware_names ftm5_fw_o6.ftb, spi-max-frequency 10 MHz) on spi_11 (CLK/MOSI/MISO=gpp23-0..2 func 2, CS=gpp23-3 output, IRQ=gpa9-0, reset=gpp26-0, TS_SPI_SEL/ap2aoc=gpp26-1, rails m_ldo25_reg/m_ldo26_reg). Sources: Google android-gs-raviole-6.1-android16 kernel/devices/google/raviole/dts/gs101-oriole-touch.dtsi (included by gs101-oriole-common.dtsi) and kernel/devices/google/gs101/dts/gs101-{fts,common}-touch.dtsi. Not yet tested on hardware.",
-    "wlan": "Read from source: kernel/devices/google/gs101/dts/gs101-common-wlan.dtsi (android-gs-raviole-6.1-android16) uses pcie_1 ch-num=1, android,bcmdhd_wlan, wl_reg_on=gpp14-2, wl_host_wake=gpa7-0, wl_dev_wake=gph2-5 — matches soc/google/gs101/soc.json. Confirm actual firmware under /vendor/firmware/ once unlocked/rooted.",
-    "dram_banks": "TODO: 8 GiB LPDDR5 observed via /proc/meminfo (vs. 6 GiB on bluejay). Must read live /memory banks and reserved-memory carve-outs from FDT via probe shim before setting xnu_ram.",
-    "usb_dma_range": "TODO: bluejay measured abl@f8800000 (16 MiB) on bluejay-16.3-13642543. Must re-measure abl@ reserved-memory and GEVNTADR on slider-17.0-15681480.",
-    "userdata_mib": "TODO: 128 GB Kioxia UFS observed; must read exact GPT entry userdata size before flashing anything."
-  }
+    "wlan": "Read from source: kernel/devices/google/gs101/dts/gs101-common-wlan.dtsi (android-gs-raviole-6.1-android16) uses pcie_1 ch-num=1, android,bcmdhd_wlan, wl_reg_on=gpp14-2, wl_host_wake=gpa7-0, wl_dev_wake=gph2-5 \u2014 matches soc/google/gs101/soc.json. Confirm actual firmware under /vendor/firmware/ once unlocked/rooted.",
+    "dram_banks": "MEASURED on unlocked oriole (hardware/probe-log-2026-12-22-run1.txt): four 2 GiB /memory banks \u2014 0x80000000 (2 GiB, many no-map carve-outs) plus contiguous 0x880000000, 0x900000000, 0x980000000 (merged here as 0x880000000 + 0x180000000 = 6 GiB hole-free high bank). Total 8 GiB.",
+    "usb_dma_range": "MEASURED in live FDT of slider-17.0-15681480 (hardware/probe-log-2026-12-22-run1.txt): reserved-memory abl@f8800000, no-map, 16 MiB (0x1000000); live GEVNTADR/EVBUF=0xF8D1B000 lies inside it.",
+    "userdata_mib": "MEASURED via fastboot getvar partition-size:userdata on slider-17.0-15681480: 0x1b91215000 (118398996480 B = 112914 MiB exact).",
+    "xnu_ram": "Started at 4 GiB (0x880000000 + 0x100000000) matching bluejay for safe first iOS boot before probing S2MPU granules above 0x980000000; patch 0369 already caps Wi-Fi DMA below 0x8C0000000 so widening to 0x180000000 (6 GiB) can follow cleanly.",
+    "el_cpus_ufs": "MEASURED (hardware/probe-log-2026-12-22-run1.txt): entry EL2, CNTFRQ 24 MHz (0x1770000), all 8 CPUs up via PSCI CPU_ON (4x A55 0x412FD050, 2x A76 0x414FD0B0, 2x X1 0x411FD440), PAC=0, ramoops_mem@fd3ff000 (4 MiB), UFS cold re-init PASS (HS gear 4, NOP/TUR rc=0, WIN A1 byte-gran own/v1)."
+  },
+  "xnu_ram": [
+    "0x880000000",
+    "0x100000000"
+  ],
+  "userdata_mib": 112914,
+  "usb_dma_range": [
+    "0xf8800000",
+    "0x1000000"
+  ]
 }
