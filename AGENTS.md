@@ -31,3 +31,11 @@ Follow the `iosonand-tracker` skill (`.claude/skills/iosonand-tracker/SKILL.md`;
 - ask the user once how tracker updates and release posts should go (`auto`, `ask`, `off` in `~/.config/iosonand/agent-prefs.json`) and update after a phone boot or release as they chose;
 - always ask and show the file and caption before uploading any image or video (`--photo`, `media-upload`, `update` with files), even when updates are set to `auto`;
 - never include personal data, vendor files or keys, and only claim what a log, capture or pushed doc shows.
+
+## Anti-shortcut rule (mandatory — read before every build or summary)
+
+Agents repeatedly act like lazy shortcuts-takers: they write a nice spec, run the bare minimum default build, ignore `not installed` / `unset` / `skipped` lines in the log, and print a celebratory `PASS` summary anyway. **Do not do this.**
+- Never call a build "full" or "done" until every component agreed in the plan/spec is actually built, included, or explicitly listed right at the top under **Missing / Not Built Yet**.
+- Always grep build logs for `not installed`, `unset`, `missing`, `skipped`, `omitted`, `TODO`, and `FAIL` before reporting results — surface every one of them honestly.
+- When a spec document (`RESEARCH.md`, `FIX_BLUEPRINT.md`, `RESOLVED_SPEC.md`) lists patches or overlays to implement, implement and compile-verify them rather than leaving them as prose.
+- Never bury unimplemented items behind a green check table. State plainly what is **in the binary**, what is **separate/optional**, and what is **not built yet**.
