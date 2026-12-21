@@ -204,6 +204,8 @@ static void against_reference(void)
 				txt[o++] = (uint8_t)s[i];
 		}
 		memset(a, 0xA5, sizeof a);
+		if (n > sizeof txt)
+			break;
 		memcpy(a, txt, n);
 		vz = swl_nv_dhd(a, n);
 		memset(b, 0, sizeof b);
