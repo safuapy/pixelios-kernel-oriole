@@ -1,0 +1,104 @@
+oriole display backlight (patch 0371): register AppleARMBacklight under AppleCLCD scaled to panel-samsung-s6e3fc3 12-bit (4..4095) with gs101 DSIM0 base 0x1C2C0000. Log-only (zero MMIO writes) until DSIM0 FIFO offsets are confirmed on hardware; disable with sweetbl=0.
+
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -595,6 +595,77 @@
+ 
+ OSDefineMetaClassAndStructors(IOMobileFramebufferUserClient, IOUserClient);
+ 
++/*
++ * Patch 0371 (oriole s6e3fc3): AppleARMBacklight service for CoreBrightness.
++ * Targets gs101 DSIM0 (0x1C2C0000) and panel-samsung-s6e3fc3 12-bit brightness
++ * range (4..4095, default 1023; panel-samsung-s6e3fc3.c:684-693).
++ * Log-only until DSIM0 command FIFO offsets are verified on hardware (no MMIO writes).
++ */
++#define ORIOLE_DSIM0_BASE   0x1C2C0000ull
++#define ORIOLE_BL_MIN       4u
++#define ORIOLE_BL_DFT       1023u
++#define ORIOLE_BL_MAX       4095u
++
++class AppleARMBacklight : public IOService {
++	OSDeclareDefaultStructors(AppleARMBacklight);
++public:
++	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
++	IOReturn setProperties(OSObject *properties) APPLE_KEXT_OVERRIDE;
++};
++OSDefineMetaClassAndStructors(AppleARMBacklight, IOService);
++
++bool
++AppleARMBacklight::start(IOService *provider)
++{
++	if (!IOService::start(provider)) {
++		return false;
++	}
++	setProperty("backlight-control", true);
++	setProperty("dsim0-base", (unsigned long long)ORIOLE_DSIM0_BASE, 64);
++	setProperty("s6e3fc3-max-brightness", (unsigned long long)ORIOLE_BL_MAX, 32);
++	OSDictionary *params = OSDictionary::withCapacity(1);
++	OSDictionary *br = OSDictionary::withCapacity(3);
++	if (params != NULL && br != NULL) {
++		OSNumber *nMin = OSNumber::withNumber((unsigned long long)ORIOLE_BL_MIN, 32);
++		OSNumber *nMax = OSNumber::withNumber((unsigned long long)ORIOLE_BL_MAX, 32);
++		OSNumber *nVal = OSNumber::withNumber((unsigned long long)ORIOLE_BL_DFT, 32);
++		if (nMin && nMax && nVal) {
++			br->setObject("min", nMin);
++			br->setObject("max", nMax);
++			br->setObject("value", nVal);
++			params->setObject("brightness", br);
++			setProperty("IODisplayParameters", params);
++		}
++		OSSafeReleaseNULL(nMin);
++		OSSafeReleaseNULL(nMax);
++		OSSafeReleaseNULL(nVal);
++	}
++	OSSafeReleaseNULL(br);
++	OSSafeReleaseNULL(params);
++	registerService();
++	IOLog("SWEET BL: AppleARMBacklight registered (oriole s6e3fc3 12-bit %u..%u, log-only, dsim0=0x%llx)\n",
++	    ORIOLE_BL_MIN, ORIOLE_BL_MAX, (unsigned long long)ORIOLE_DSIM0_BASE);
++	return true;
++}
++
++IOReturn
++AppleARMBacklight::setProperties(OSObject *properties)
++{
++	static uint32_t bl_logs;
++	OSDictionary *d = OSDynamicCast(OSDictionary, properties);
++	if (d != NULL && bl_logs < 32) {
++		OSNumber *v = OSDynamicCast(OSNumber, d->getObject("IOMFBBrightnessLevel"));
++		if (v == NULL) v = OSDynamicCast(OSNumber, d->getObject("brightness"));
++		if (v == NULL) v = OSDynamicCast(OSNumber, d->getObject("brightness-nits"));
++		if (v != NULL) {
++			bl_logs++;
++			IOLog("SWEET BL: request val=0x%llx (log-only; no DSIM0 write yet)\n", (unsigned long long)v->unsigned64BitValue());
++		}
++	}
++	return kIOReturnSuccess;
++}
++
++
+ extern "C" void sched_perfcontrol_update_recommended_cores(uint32_t recommended_cores);   /* patch 0270: osfmk/kern/sched_prim.c */
+ extern "C" unsigned int ml_get_cpu_count(void);   /* patch 0270 */
+ extern "C" void sweet_recores_point(int late);   /* patch 0344: osfmk/kern/sched_prim.c */
+@@ -765,6 +836,20 @@
+ 	setProperty("DisplayPipePlaneBaseAlignment", 64ULL, 32);
+ 	registerService();
+ 
++	/* Patch 0371: publish AppleARMBacklight (log-only, zero MMIO) unless sweetbl=0. */
++	{
++		int wantBL = 1;
++		PE_parse_boot_argn("sweetbl", &wantBL, sizeof(wantBL));
++		if (wantBL != 0) {
++			AppleARMBacklight *bl = new AppleARMBacklight;
++			if (bl != NULL) {
++				if (bl->init() && bl->attach(this)) {
++					bl->start(this);
++				}
++				bl->release();
++			}
++		}
++	}
+ 	/* Publish the empty accelerator node unless sweetaccel=0 was given. */
+ 	int wantEmptyAccel = 1;
+ 	PE_parse_boot_argn("sweetaccel", &wantEmptyAccel, sizeof(wantEmptyAccel));

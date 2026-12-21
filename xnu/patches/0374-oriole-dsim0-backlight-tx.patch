@@ -1,0 +1,239 @@
+oriole display backlight TX (patch 0374): upgrade AppleARMBacklight (0371) with verified gs101 cal_9845 DSIM0 registers (0x1C2C0000: PKTHDR 0x58, PAYLOAD 0x5C, FIFOCTRL 0x68, FULL_PH 1<<11, EMPTY_PH 1<<10, FULL_PL 1<<9) and panel-samsung-s6e3fc3 normal range DBV 4..2047 (2..500 nits) big-endian DCS 0x51. Default sweetbl=0 (log-only); sweetbl=1 sends; sweetbl=-1 disables.
+
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -428,8 +428,11 @@
+ 
+ 	static void vsyncFired(OSObject *owner, IOTimerEventSource *sender);
+ 	static void kickFired(OSObject *owner, IOTimerEventSource *sender);   /* patch 0368 */
++	static void blFired(OSObject *owner, IOTimerEventSource *sender);     /* patch 0374 */
+ 
+ public:
++	IOTimerEventSource *fBLTimer;   /* patch 0374: gs101 DSIM0 backlight timer */
++	volatile uint32_t   fBLTarget;  /* patch 0374: pending s6e3fc3 DBV (4..2047) */
+ 	uint64_t      fPhys;
+ 	uint32_t      fWidth, fHeight, fRowBytes;
+ 	uint32_t      fLogicalW, fLogicalH;     /* size reported to userland */
+@@ -597,39 +600,82 @@
+ OSDefineMetaClassAndStructors(IOMobileFramebufferUserClient, IOUserClient);
+ 
+ /*
+- * Patch 0371 (oriole s6e3fc3): AppleARMBacklight service for CoreBrightness.
+- * Targets gs101 DSIM0 (0x1C2C0000) and panel-samsung-s6e3fc3 12-bit brightness
+- * range (4..4095, default 1023; panel-samsung-s6e3fc3.c:684-693).
+- * Log-only until DSIM0 command FIFO offsets are verified on hardware (no MMIO writes).
++ * Patch 0374 (oriole s6e3fc3): verified gs101 DSIM0 FIFO TX path for AppleARMBacklight.
++ * Verified verbatim from Google android-gs-raviole-5.10-android14:
++ *   samsung/cal_9845/regs-dsim.h:233-259: PKTHDR 0x58, PAYLOAD 0x5C, FIFOCTRL 0x68
++ *     FULL_PH_SFR (1<<11), EMPTY_PH_SFR (1<<10), FULL_PL_SFR (1<<9).
++ *   samsung/panel/panel-samsung-s6e3fc3.c:607-616: normal 2..500 nits = DBV 4..2047 (HBM 4095).
++ *   samsung/panel/panel-samsung-drv.c:839-855: big-endian 2-byte DCS 0x51 payload.
++ * Default sweetbl=0 (log-only, zero MMIO writes). Boot with sweetbl=1 to send DCS 0x51.
+  */
+-#define ORIOLE_DSIM0_BASE   0x1C2C0000ull
+-#define ORIOLE_BL_MIN       4u
+-#define ORIOLE_BL_DFT       1023u
+-#define ORIOLE_BL_MAX       4095u
++extern "C" vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
++#define ORIOLE_DSIM0_BASE        0x1C2C0000ull
++#define ORIOLE_DSIM_PKTHDR       (0x58u / 4u)
++#define ORIOLE_DSIM_PAYLOAD      (0x5Cu / 4u)
++#define ORIOLE_DSIM_FIFOCTRL     (0x68u / 4u)
++#define ORIOLE_FIFO_FULL_PH      (1u << 11)
++#define ORIOLE_FIFO_EMPTY_PH     (1u << 10)
++#define ORIOLE_FIFO_FULL_PL      (1u << 9)
++#define ORIOLE_BL_MIN            4u
++#define ORIOLE_BL_DFT            1023u
++#define ORIOLE_BL_MAX_NORMAL     2047u   /* s6e3fc3 normal max (500 nits); HBM=4095 withheld */
++#define ORIOLE_BL_SLIDER_MAX     65536u
++
++static int sweet_bl_mode;   /* 0 = log-only (default), 1 = send DCS 0x51 via DSIM0 */
++static volatile uint32_t *sweet_dsim0;
++static uint32_t sweet_bl_dbv_last = ~0u;
++static uint32_t sweet_bl_sent, sweet_bl_fail;
++
++static bool
++oriole_dsim0_write_dcs51(uint32_t dbv)
++{
++	if (sweet_dsim0 == NULL) {
++		sweet_dsim0 = (volatile uint32_t *)ml_io_map((vm_offset_t)ORIOLE_DSIM0_BASE, 0x1000);
++		if (sweet_dsim0 == NULL) {
++			return false;
++		}
++	}
++	uint64_t t0 = mach_absolute_time(), limit = 0;
++	nanoseconds_to_absolutetime(50ULL * 1000000ULL, &limit);
++	while (sweet_dsim0[ORIOLE_DSIM_FIFOCTRL] & (ORIOLE_FIFO_FULL_PH | ORIOLE_FIFO_FULL_PL)) {
++		if (mach_absolute_time() - t0 > limit) {
++			return false;
++		}
++		IODelay(10);
++	}
++	/* Big-endian 2-byte DCS 0x51 long write (len=3: 0x51, hi, lo). */
++	uint32_t pl = 0x51u | (((dbv >> 8) & 0x0fu) << 8) | ((dbv & 0xffu) << 16);
++	sweet_dsim0[ORIOLE_DSIM_PAYLOAD] = pl;
++	sweet_dsim0[ORIOLE_DSIM_PKTHDR] = 0x39u | (3u << 8);
++	while (!(sweet_dsim0[ORIOLE_DSIM_FIFOCTRL] & ORIOLE_FIFO_EMPTY_PH)) {
++		if (mach_absolute_time() - t0 > limit) {
++			return false;
++		}
++		IODelay(10);
++	}
++	return true;
++}
+ 
+ class AppleARMBacklight : public IOService {
+ 	OSDeclareDefaultStructors(AppleARMBacklight);
+ public:
++	AppleCLCD *fFB;
++	uint32_t   fValue;
++	void publishParameters(void);
+ 	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
+ 	IOReturn setProperties(OSObject *properties) APPLE_KEXT_OVERRIDE;
+ };
+ OSDefineMetaClassAndStructors(AppleARMBacklight, IOService);
+ 
+-bool
+-AppleARMBacklight::start(IOService *provider)
++void
++AppleARMBacklight::publishParameters(void)
+ {
+-	if (!IOService::start(provider)) {
+-		return false;
+-	}
+-	setProperty("backlight-control", true);
+-	setProperty("dsim0-base", (unsigned long long)ORIOLE_DSIM0_BASE, 64);
+-	setProperty("s6e3fc3-max-brightness", (unsigned long long)ORIOLE_BL_MAX, 32);
+ 	OSDictionary *params = OSDictionary::withCapacity(1);
+ 	OSDictionary *br = OSDictionary::withCapacity(3);
+ 	if (params != NULL && br != NULL) {
+-		OSNumber *nMin = OSNumber::withNumber((unsigned long long)ORIOLE_BL_MIN, 32);
+-		OSNumber *nMax = OSNumber::withNumber((unsigned long long)ORIOLE_BL_MAX, 32);
+-		OSNumber *nVal = OSNumber::withNumber((unsigned long long)ORIOLE_BL_DFT, 32);
++		OSNumber *nMin = OSNumber::withNumber(0ULL, 32);
++		OSNumber *nMax = OSNumber::withNumber((unsigned long long)ORIOLE_BL_SLIDER_MAX, 32);
++		OSNumber *nVal = OSNumber::withNumber((unsigned long long)fValue, 32);
+ 		if (nMin && nMax && nVal) {
+ 			br->setObject("min", nMin);
+ 			br->setObject("max", nMax);
+@@ -643,29 +689,85 @@
+ 	}
+ 	OSSafeReleaseNULL(br);
+ 	OSSafeReleaseNULL(params);
++}
++
++bool
++AppleARMBacklight::start(IOService *provider)
++{
++	if (!IOService::start(provider)) {
++		return false;
++	}
++	fValue = ORIOLE_BL_SLIDER_MAX / 2u;
++	setProperty("backlight-control", true);
++	setProperty("dsim0-base", (unsigned long long)ORIOLE_DSIM0_BASE, 64);
++	setProperty("s6e3fc3-max-brightness", (unsigned long long)ORIOLE_BL_MAX_NORMAL, 32);
++	publishParameters();
+ 	registerService();
+-	IOLog("SWEET BL: AppleARMBacklight registered (oriole s6e3fc3 12-bit %u..%u, log-only, dsim0=0x%llx)\n",
+-	    ORIOLE_BL_MIN, ORIOLE_BL_MAX, (unsigned long long)ORIOLE_DSIM0_BASE);
++	IOLog("SWEET BL: AppleARMBacklight registered (oriole s6e3fc3 %u..%u, sweetbl=%d, dsim0=0x%llx)\n",
++	    ORIOLE_BL_MIN, ORIOLE_BL_MAX_NORMAL, sweet_bl_mode, (unsigned long long)ORIOLE_DSIM0_BASE);
+ 	return true;
+ }
+ 
+ IOReturn
+ AppleARMBacklight::setProperties(OSObject *properties)
+ {
+-	static uint32_t bl_logs;
+ 	OSDictionary *d = OSDynamicCast(OSDictionary, properties);
+-	if (d != NULL && bl_logs < 32) {
+-		OSNumber *v = OSDynamicCast(OSNumber, d->getObject("IOMFBBrightnessLevel"));
+-		if (v == NULL) v = OSDynamicCast(OSNumber, d->getObject("brightness"));
++	if (d == NULL) {
++		return kIOReturnBadArgument;
++	}
++	OSObject *raw = d->getObject("brightness");
++	OSNumber *v = OSDynamicCast(OSNumber, raw);
++	OSDictionary *sub = OSDynamicCast(OSDictionary, raw);
++	if (v == NULL && sub != NULL) {
++		v = OSDynamicCast(OSNumber, sub->getObject("value"));
++	}
++	uint32_t dbv = 0;
++	if (v != NULL) {
++		uint64_t s = v->unsigned64BitValue();
++		if (s > ORIOLE_BL_SLIDER_MAX) s = ORIOLE_BL_SLIDER_MAX;
++		fValue = (uint32_t)s;
++		publishParameters();
++		dbv = ORIOLE_BL_MIN + (uint32_t)(((s * (ORIOLE_BL_MAX_NORMAL - ORIOLE_BL_MIN)) / ORIOLE_BL_SLIDER_MAX));
++	} else {
++		v = OSDynamicCast(OSNumber, d->getObject("IOMFBBrightnessLevel"));
+ 		if (v == NULL) v = OSDynamicCast(OSNumber, d->getObject("brightness-nits"));
+ 		if (v != NULL) {
+-			bl_logs++;
+-			IOLog("SWEET BL: request val=0x%llx (log-only; no DSIM0 write yet)\n", (unsigned long long)v->unsigned64BitValue());
++			uint64_t nits = v->unsigned64BitValue() >> 16;
++			if (nits > 500u) nits = 500u;
++			dbv = ORIOLE_BL_MIN + (uint32_t)((nits * (ORIOLE_BL_MAX_NORMAL - ORIOLE_BL_MIN)) / 500u);
+ 		}
+ 	}
++	if (dbv != 0 && fFB != NULL && fFB->fBLTimer != NULL) {
++		fFB->fBLTarget = dbv;
++		fFB->fBLTimer->setTimeoutUS(1000);
++	}
+ 	return kIOReturnSuccess;
+ }
+ 
++void
++AppleCLCD::blFired(OSObject *owner, IOTimerEventSource *sender __unused)
++{
++	AppleCLCD *fb = OSDynamicCast(AppleCLCD, owner);
++	if (fb == NULL) return;
++	uint32_t dbv = fb->fBLTarget;
++	if (dbv == 0) return;
++	fb->fBLTarget = 0;
++	if (dbv < ORIOLE_BL_MIN) dbv = ORIOLE_BL_MIN;
++	if (dbv > ORIOLE_BL_MAX_NORMAL) dbv = ORIOLE_BL_MAX_NORMAL;
++	if (dbv == sweet_bl_dbv_last) return;
++	bool ok = true;
++	if (sweet_bl_mode == 1) {
++		ok = oriole_dsim0_write_dcs51(dbv);
++		ok ? sweet_bl_sent++ : sweet_bl_fail++;
++		sweet_bl_dbv_last = ok ? dbv : ~0u;
++	}
++	if (sweet_bl_sent + sweet_bl_fail <= 12 || !ok || (sweet_bl_sent % 64) == 0) {
++		IOLog("SWEET BL: dbv=%u/2047%s (sent=%u fail=%u)\n", dbv,
++		    sweet_bl_mode == 1 ? (ok ? " sent" : " FIFO-TIMEOUT") : " (log-only; set sweetbl=1 to send)",
++		    sweet_bl_sent, sweet_bl_fail);
++	}
++}
++
+ 
+ extern "C" void sched_perfcontrol_update_recommended_cores(uint32_t recommended_cores);   /* patch 0270: osfmk/kern/sched_prim.c */
+ extern "C" unsigned int ml_get_cpu_count(void);   /* patch 0270 */
+@@ -837,13 +939,20 @@
+ 	setProperty("DisplayPipePlaneBaseAlignment", 64ULL, 32);
+ 	registerService();
+ 
+-	/* Patch 0371: publish AppleARMBacklight (log-only, zero MMIO) unless sweetbl=0. */
++	/* Patch 0374: publish AppleARMBacklight (default sweetbl=0 log-only; sweetbl=1 sends DCS 0x51 via gs101 DSIM0). */
+ 	{
+-		int wantBL = 1;
++		int wantBL = 0;
+ 		PE_parse_boot_argn("sweetbl", &wantBL, sizeof(wantBL));
+-		if (wantBL != 0) {
++		sweet_bl_mode = (wantBL == 1) ? 1 : 0;
++		if (wantBL >= 0) {
++			fBLTimer = IOTimerEventSource::timerEventSource(this, &AppleCLCD::blFired);
++			if (fBLTimer != NULL && fWorkLoop->addEventSource(fBLTimer) != kIOReturnSuccess) {
++				fBLTimer->release();
++				fBLTimer = NULL;
++			}
+ 			AppleARMBacklight *bl = new AppleARMBacklight;
+ 			if (bl != NULL) {
++				bl->fFB = this;
+ 				if (bl->init() && bl->attach(this)) {
+ 					bl->start(this);
+ 				}

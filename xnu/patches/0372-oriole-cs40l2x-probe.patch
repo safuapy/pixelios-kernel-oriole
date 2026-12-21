@@ -1,0 +1,53 @@
+oriole haptics scaffold (patch 0372): standalone bsd/dev/sweet_haptic_cs40l2x.c with exact verified oriole DTS constants (hsi2c_8 0x10970000, addr 0x43, IRQ gpa6-5, reset gpp24-0). Default OFF (sweethaptic=0), zero MMIO stores.
+
+diff --git a/bsd/conf/files b/bsd/conf/files
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -144,6 +144,7 @@
+ bsd/dev/sweet_gpu_job.c		standard
+ bsd/dev/sweet_mali.c		standard
+ bsd/dev/sweet_mmio_log.c		standard
++bsd/dev/sweet_haptic_cs40l2x.c	standard
+ bsd/dev/mem.c				standard
+ bsd/dev/munge.c 			optional config_requires_u32_munging
+ bsd/dev/unix_startup.c			standard
+diff --git a/bsd/dev/sweet_haptic_cs40l2x.c b/bsd/dev/sweet_haptic_cs40l2x.c
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/sweet_haptic_cs40l2x.c
+@@ -0,0 +1,35 @@
++/*
++ * sweet_haptic_cs40l2x.c: Pixel 6 (oriole) Cirrus Logic CS40L2x haptics probe stub (patch 0372).
++ *
++ * Verified verbatim from Google android-gs-raviole-6.1-android16:
++ *   gs101-raviole-audio.dtsi:162-218  hsi2c_8 addr 0x43, IRQ gpa6-5, reset gpp24-0
++ *   gs101-usi.dtsi:220                hsi2c_8 @ 0x10970000
++ *
++ * Default OFF (boot-arg sweethaptic=0). Read-only placeholder: ZERO MMIO stores.
++ */
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <pexpert/pexpert.h>
++#include <stdint.h>
++
++#define ORIOLE_CS40L2X_I2C_BASE   0x10970000ull
++#define ORIOLE_CS40L2X_I2C_ADDR   0x43u
++#define ORIOLE_CS40L2X_IRQ_BANK   "gpa6"
++#define ORIOLE_CS40L2X_IRQ_PIN    5u
++#define ORIOLE_CS40L2X_RST_BANK   "gpp24"
++#define ORIOLE_CS40L2X_RST_PIN    0u
++
++void sweet_haptic_cs40l2x_probe(void);
++
++void
++sweet_haptic_cs40l2x_probe(void)
++{
++	uint32_t mode = 0;
++	if (!PE_parse_boot_argn("sweethaptic", &mode, sizeof(mode)) || mode == 0u) {
++		return;
++	}
++	printf("SWEET HAPTIC: oriole cs40l2x scaffold (hsi2c_8=0x%llx addr=0x%x irq=%s-%u rst=%s-%u; no MMIO transport yet)\n",
++	    (unsigned long long)ORIOLE_CS40L2X_I2C_BASE, ORIOLE_CS40L2X_I2C_ADDR,
++	    ORIOLE_CS40L2X_IRQ_BANK, ORIOLE_CS40L2X_IRQ_PIN,
++	    ORIOLE_CS40L2X_RST_BANK, ORIOLE_CS40L2X_RST_PIN);
++}

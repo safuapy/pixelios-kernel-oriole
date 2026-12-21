@@ -1,0 +1,40 @@
+oriole 8 GiB headroom (patch 0370): make SweetMali wired BO cap configurable via boot-arg sweetmaliwired=<MiB> (clamped 256..2048 MiB, default 1024 MiB) so 8 GiB Pixel 6 can use 1536 MiB without changing bluejay defaults.
+
+diff --git a/iokit/Kernel/arm/SweetMali.cpp b/iokit/Kernel/arm/SweetMali.cpp
+--- a/iokit/Kernel/arm/SweetMali.cpp
++++ b/iokit/Kernel/arm/SweetMali.cpp
+@@ -44,6 +44,7 @@
+ #define SWEET_MALI_MAX_BOS      4096
+ #define SWEET_MALI_MAX_BO_BYTES (256ull << 20)
+ #define SWEET_MALI_MAX_WIRED    (1024ull << 20)
++static uint64_t sweet_mali_max_wired = SWEET_MALI_MAX_WIRED;  /* patch 0370: overridable via sweetmaliwired=<MiB> */
+ 
+ class SweetMali : public IOService {
+ 	OSDeclareDefaultStructors(SweetMali);
+@@ -68,8 +69,16 @@
+ 	/* IOKit matches this service BEFORE the driver core is brought up (run mali1: the core logged "up" after four start() attempts), so do not require
+ 	 * sweet_mali_ready() here; the user client checks it on every open and call. */
+ 	setProperty(kIOUserClientClassKey, "SweetMaliUserClient");
++	{
++		uint32_t mb = 0;
++		if (PE_parse_boot_argn("sweetmaliwired", &mb, sizeof(mb))) {
++			if (mb < 256u) { mb = 256u; }
++			if (mb > 2048u) { mb = 2048u; }
++			sweet_mali_max_wired = ((uint64_t)mb) << 20;
++		}
++	}
+ 	registerService();
+-	IOLog("SWEET MALI: SweetMali registered (core %s)\n", sweet_mali_ready() ? "up" : "not up yet");
++	IOLog("SWEET MALI: SweetMali registered (core %s, wired_cap=%llu MiB)\n", sweet_mali_ready() ? "up" : "not up yet", (unsigned long long)(sweet_mali_max_wired >> 20));
+ 	return true;
+ }
+ 
+@@ -240,7 +249,7 @@
+ 			break;
+ 		}
+ 	}
+-	if (slot == SWEET_MALI_MAX_BOS || fWired + len > SWEET_MALI_MAX_WIRED) {
++	if (slot == SWEET_MALI_MAX_BOS || fWired + len > sweet_mali_max_wired) {
+ 		return kIOReturnNoResources;
+ 	}
+ 	uint32_t n = (uint32_t)(len / page_size);
