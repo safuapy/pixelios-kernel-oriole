@@ -75,7 +75,8 @@ elif [ -n "$dvfs" ]; then words="${words:+$words,}dvfs"; dvfsarg=(--dvfs "$dvfs"
 ptmp=/tmp; [ -z "$wlancred" ] || ptmp=${XDG_RUNTIME_DIR:-/tmp}   # a payload that holds the credential blob goes to tmpfs, not /tmp (removed by the EXIT trap below)
 p=$(mktemp "$ptmp/payload.XXXXXX.bin"); ov=""; rdarg=(); trap 'rm -f "$p" "$ov"' EXIT
 if [ -n "$overlay" ]; then ov=$(mktemp /tmp/devoverlay.XXXXXX.bin); python3 -I tools/mkdevoverlay.py "$overlay" "$ov" ${compress:+"$compress"} >&2 || exit 2; rdarg=(--ramdisk "$ov"); fi
-bargv=(--board bluejay --avb "${el2arg[@]}" --boot-xnu "$p" "${railsarg[@]}" "${dvfsarg[@]}" "${hoarg[@]}")   # the one build.sh argv (el2arg before --boot-xnu: the B2 mode, TP-045)
+board=${BOARD:-bluejay}
+bargv=(--board "$board" --avb "${el2arg[@]}" --boot-xnu "$p" "${railsarg[@]}" "${dvfsarg[@]}" "${hoarg[@]}")   # the one build.sh argv (el2arg before --boot-xnu: the B2 mode, TP-045)
 # T-03ff: no boot may spin on a panic screen without a logged reason. The LAST debug= wins (PE_parse_boot_argn_internal keeps scanning after a match: xnu pexpert/gen/bootargs.c:61-185), so judge the last token of the final string.
 dbg=""; read -ra _ba <<<"$args"; for _t in "${_ba[@]}"; do case $_t in debug=*) dbg=${_t#debug=} ;; esac; done
 if [ -n "$dbg" ] && ! [[ $dbg =~ ^(0[xX][0-9a-fA-F]+|[0-9]+)$ ]]; then echo "REFUSED: debug=$dbg is not a number; the panic recovery (no DB_NMI 0x4) cannot be checked (T-03ff). Use debug=0x8 or a hex/decimal value." >&2; exit 2; fi
@@ -117,7 +118,7 @@ if [ "$pmicclr" = 1 ] && [ -f "$kernel" ] && ! grep -qa sweetpsclr "$kernel"; th
 	exit 0; }   # test hook (tools/test_build_overlay_args.py)
 # T-03ff: the kernel must carry patch 0224 (the 20 s screen hold + self-reset); without it debug=0x8 still resets but shows no frame of the panic text (T-35ba Log 07:56Z). rule 8: say so.
 if [ -f "$kernel" ] && ! grep -qa sweetpanichold "$kernel"; then echo "RECOVERY GAP: no panic hold in $kernel (no sweetpanichold string: patch 0224 missing); a panic resets at once, the panic text is not readable on the screen" >&2; echo "recovery-gap: no panic hold (kernel lacks patch 0224)"; fi
-python3 -I tools/mkpayload.py "$kernel" "$adt" "$p" --board bluejay --cmdline "$args" "${rdarg[@]}" ${wlanfw:+--wlanfw "$wlanfw"} ${wlancred:+--wlancred "$wlancred"} >/dev/null
+python3 -I tools/mkpayload.py "$kernel" "$adt" "$p" --board "$board" --cmdline "$args" "${rdarg[@]}" ${wlanfw:+--wlanfw "$wlanfw"} ${wlancred:+--wlancred "$wlancred"} >/dev/null
 META_ARGS="$args" XNU_UFS=1 shim/build.sh "${bargv[@]}" >/dev/null
 [ -z "$out" ] || cp shim/out/shim-boot-avb.img "$out"
 echo "boot-args: $args"; echo "image: ${out:-shim/out/shim-boot-avb.img}"
